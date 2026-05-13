@@ -10,6 +10,7 @@ from app.cache import Cache
 from app.config import settings
 from app.exceptions import register_exception_handlers
 from app.logging_config import configure_logging
+from app.metrics import instrumentator
 from app.routes.auth import router as auth_router
 from app.routes.health import router as health_router
 from app.routes.projects import router as projects_router
@@ -83,6 +84,7 @@ async def log_requests(request: Request, call_next):
 
 
 register_exception_handlers(app)
+instrumentator.instrument(app).expose(app, include_in_schema=False, tags=["health"])
 
 app.include_router(health_router)
 app.include_router(auth_router)

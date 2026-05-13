@@ -5,6 +5,11 @@ from loguru import logger
 from redis.asyncio import Redis
 
 
+def _cache_ops():
+    from app.metrics import cache_operations
+    return cache_operations
+
+
 class Cache:
     def __init__(self, redis_url: str, default_ttl: int) -> None:
         self._client: Redis | None = None
@@ -32,11 +37,14 @@ class Cache:
             raw = await self._client.get(key)
             if raw is None:
                 logger.debug("cache.miss", key=key)
+                _cache_ops().labels(operation="get", outcome="miss").inc()
                 return None
             logger.debug("cache.hit", key=key)
+            _cache_ops().labels(operation="get", outcome="hit").inc()
             return json.loads(raw)
         except Exception as exc:
             logger.warning(f"cache.get_failed key={key} ({exc})")
+            _cache_ops().labels(operation="get", outcome="error").inc()
             return None
 
     async def set_json(self, key: str, value: Any, ttl: int | None = None) -> None:
@@ -45,8 +53,10 @@ class Cache:
         try:
             await self._client.set(key, json.dumps(value), ex=ttl or self._default_ttl)
             logger.debug("cache.set", key=key)
+            _cache_ops().labels(operation="set", outcome="ok").inc()
         except Exception as exc:
             logger.warning(f"cache.set_failed key={key} ({exc})")
+            _cache_ops().labels(operation="set", outcome="error").inc()
 
     async def delete(self, *keys: str) -> None:
         if self._client is None or not keys:

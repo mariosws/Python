@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import decode_token
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.metrics import auth_login_attempts
 from app.models.user import User
 from app.schemas.auth import RegisterRequest, TokenResponse
 from app.schemas.user import UserResponse
@@ -66,9 +67,11 @@ async def login(
     user = await auth_service.authenticate_user(db, form.username, form.password)
     if user is None:
         logger.warning("auth.login_failed", username=form.username)
+        auth_login_attempts.labels(outcome="failure").inc()
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     token = auth_service.issue_token(user)
+    auth_login_attempts.labels(outcome="success").inc()
     logger.info("auth.login_success", username=user.username, role=user.role)
     return TokenResponse(access_token=token, expires_in=3600)
 

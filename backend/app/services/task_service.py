@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.enums import TaskPriority, TaskStatus, UserRole
+from app.metrics import tasks_created
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.task import TaskAssign, TaskCreate, TaskResponse, TaskUpdate
@@ -129,6 +130,7 @@ async def create_task(db: AsyncSession, data: TaskCreate, requesting_user: User)
     db.add(task)
     await db.flush()
     await db.refresh(task)
+    tasks_created.inc()
     logger.info("task.created", task_id=task.id, title=task.title)
     return task
 
