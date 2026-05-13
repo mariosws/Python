@@ -1,13 +1,16 @@
+import hashlib
+import json
+
 from fastapi import HTTPException
 from loguru import logger
 from sqlalchemy import func, select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.enums import TaskPriority, TaskStatus, UserRole
 from app.models.task import Task
 from app.models.user import User
-from app.schemas.task import TaskAssign, TaskCreate, TaskUpdate
+from app.schemas.task import TaskAssign, TaskCreate, TaskResponse, TaskUpdate
 
 ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.TODO: {TaskStatus.IN_PROGRESS},
@@ -16,7 +19,18 @@ ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
 }
 
 
+def _get_cache():
+    from app.main import cache
+    return cache
+
+
+def _filters_hash(status, priority, assignee_id, project_id) -> str:
+    raw = json.dumps([str(status), str(priority), str(assignee_id), str(project_id)], sort_keys=True)
+    return hashlib.md5(raw.encode()).hexdigest()[:8]
+
+
 async def get_task_or_404(db: AsyncSession, task_id: int) -> Task:
+    """Always returns ORM Task — used by mutation routes."""
     result = await db.execute(
         select(Task).where(Task.id == task_id).options(selectinload(Task.assignee))
     )
@@ -24,6 +38,21 @@ async def get_task_or_404(db: AsyncSession, task_id: int) -> Task:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+async def get_task_response(db: AsyncSession, task_id: int) -> TaskResponse:
+    """Cache-aside read — used by GET /tasks/{id}."""
+    key = f"task:{task_id}"
+    cache = _get_cache()
+    cached = await cache.get_json(key)
+    if cached:
+        logger.info("cache.hit", key=key)
+        return TaskResponse.model_validate(cached)
+    logger.info("cache.miss", key=key)
+    task = await get_task_or_404(db, task_id)
+    resp = TaskResponse.model_validate(task)
+    await cache.set_json(key, resp.model_dump(mode="json"))
+    return resp
 
 
 async def list_tasks(
@@ -35,11 +64,19 @@ async def list_tasks(
     project_id: int | None = None,
     skip: int = 0,
     limit: int = 20,
-) -> tuple[list[Task], int]:
+) -> tuple[list[TaskResponse], int]:
+    fhash = _filters_hash(status, priority, assignee_id, project_id)
+    key = f"tasks:list:{requesting_user.id}:{fhash}:{skip}:{limit}"
+    cache = _get_cache()
+    cached = await cache.get_json(key)
+    if cached:
+        logger.info("cache.hit", key=key)
+        return [TaskResponse.model_validate(t) for t in cached["items"]], cached["total"]  # type: ignore[return-value]
+
+    logger.info("cache.miss", key=key)
     query = select(Task)
     count_query = select(func.count()).select_from(Task)
 
-    # Employees see only their assigned tasks
     if requesting_user.role == UserRole.EMPLOYEE:
         query = query.where(Task.assignee_id == requesting_user.id)
         count_query = count_query.where(Task.assignee_id == requesting_user.id)
@@ -59,20 +96,23 @@ async def list_tasks(
 
     total_result = await db.execute(count_query)
     total = total_result.scalar_one()
-
     result = await db.execute(query.options(selectinload(Task.assignee)).offset(skip).limit(limit))
-    return list(result.scalars().all()), total
+    tasks = list(result.scalars().all())
+
+    resp_items = [TaskResponse.model_validate(t) for t in tasks]
+    await cache.set_json(key, {"items": [t.model_dump(mode="json") for t in resp_items], "total": total})
+    return resp_items, total
 
 
-async def get_task_for_user(db: AsyncSession, task_id: int, requesting_user: User) -> Task:
-    task = await get_task_or_404(db, task_id)
-    if requesting_user.role == UserRole.EMPLOYEE and task.assignee_id != requesting_user.id:
+async def get_task_for_user(db: AsyncSession, task_id: int, requesting_user: User) -> TaskResponse:
+    """Cache-aside read with employee visibility check — used by GET /tasks/{id}."""
+    resp = await get_task_response(db, task_id)
+    if requesting_user.role == UserRole.EMPLOYEE and resp.assignee_id != requesting_user.id:
         raise HTTPException(status_code=403, detail="Access denied")
-    return task
+    return resp
 
 
 async def create_task(db: AsyncSession, data: TaskCreate, requesting_user: User) -> Task:
-    # Validate assignee exists if provided
     if data.assignee_id is not None:
         assignee = await db.get(User, data.assignee_id)
         if assignee is None:
@@ -93,6 +133,10 @@ async def create_task(db: AsyncSession, data: TaskCreate, requesting_user: User)
     return task
 
 
+async def invalidate_after_create() -> None:
+    await _get_cache().delete_pattern("tasks:list:*")
+
+
 async def update_task(db: AsyncSession, task: Task, data: TaskUpdate) -> Task:
     if data.title is not None:
         task.title = data.title
@@ -105,6 +149,12 @@ async def update_task(db: AsyncSession, task: Task, data: TaskUpdate) -> Task:
     return task
 
 
+async def invalidate_after_update(task_id: int) -> None:
+    cache = _get_cache()
+    await cache.delete(f"task:{task_id}")
+    await cache.delete_pattern("tasks:list:*")
+
+
 async def update_status(
     db: AsyncSession,
     task: Task,
@@ -113,19 +163,16 @@ async def update_status(
 ) -> Task:
     current = task.status
 
-    # Validate transition
     if new_status not in ALLOWED_TRANSITIONS.get(current, set()):
         raise HTTPException(
             status_code=409,
             detail=f"Cannot transition from '{current}' to '{new_status}'",
         )
 
-    # Reopen (done -> in_progress) requires manager or admin
     if current == TaskStatus.DONE and new_status == TaskStatus.IN_PROGRESS:
         if requesting_user.role == UserRole.EMPLOYEE:
             raise HTTPException(status_code=403, detail="Only managers and admins can reopen tasks")
 
-    # Employees can only update their own assigned tasks
     if requesting_user.role == UserRole.EMPLOYEE and task.assignee_id != requesting_user.id:
         raise HTTPException(status_code=403, detail="Employees can only update their own tasks")
 
@@ -148,5 +195,13 @@ async def assign_task(db: AsyncSession, task: Task, data: TaskAssign) -> Task:
 
 
 async def delete_task(db: AsyncSession, task: Task) -> None:
+    task_id = task.id
     await db.delete(task)
     await db.flush()
+    logger.info("task.deleted", task_id=task_id)
+
+
+async def invalidate_after_delete(task_id: int) -> None:
+    cache = _get_cache()
+    await cache.delete(f"task:{task_id}")
+    await cache.delete_pattern("tasks:list:*")

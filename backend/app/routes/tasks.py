@@ -33,7 +33,8 @@ async def create_task(
     task = await task_service.create_task(db, data, current_user)
     await db.commit()
     await db.refresh(task)
-    return task
+    await task_service.invalidate_after_create()
+    return TaskResponse.model_validate(task)
 
 
 @router.get(
@@ -51,7 +52,7 @@ async def list_tasks(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    tasks, total = await task_service.list_tasks(
+    items, total = await task_service.list_tasks(
         db,
         requesting_user=current_user,
         status=status,
@@ -61,12 +62,7 @@ async def list_tasks(
         skip=skip,
         limit=limit,
     )
-    return TaskListResponse(
-        items=[TaskResponse.model_validate(t) for t in tasks],
-        total=total,
-        skip=skip,
-        limit=limit,
-    )
+    return TaskListResponse(items=items, total=total, skip=skip, limit=limit)
 
 
 @router.get(
@@ -98,7 +94,8 @@ async def update_task(
     task = await task_service.get_task_or_404(db, task_id)
     updated = await task_service.update_task(db, task, data)
     await db.commit()
-    return updated
+    await task_service.invalidate_after_update(task_id)
+    return TaskResponse.model_validate(updated)
 
 
 @router.patch(
@@ -106,7 +103,7 @@ async def update_task(
     response_model=TaskResponse,
     summary="Change task status (row-level rules apply)",
     responses={
-        403: {"description": "Forbidden — employee on unassigned task or reopen attempt"},
+        403: {"description": "Forbidden"},
         404: {"description": "Not found"},
         409: {"description": "Invalid status transition"},
     },
@@ -120,7 +117,8 @@ async def change_status(
     task = await task_service.get_task_or_404(db, task_id)
     updated = await task_service.update_status(db, task, payload.status, current_user)
     await db.commit()
-    return updated
+    await task_service.invalidate_after_update(task_id)
+    return TaskResponse.model_validate(updated)
 
 
 @router.patch(
@@ -138,7 +136,8 @@ async def assign_task(
     task = await task_service.get_task_or_404(db, task_id)
     updated = await task_service.assign_task(db, task, payload)
     await db.commit()
-    return updated
+    await task_service.invalidate_after_update(task_id)
+    return TaskResponse.model_validate(updated)
 
 
 @router.delete(
@@ -155,3 +154,4 @@ async def delete_task(
     task = await task_service.get_task_or_404(db, task_id)
     await task_service.delete_task(db, task)
     await db.commit()
+    await task_service.invalidate_after_delete(task_id)

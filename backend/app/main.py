@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
+from app.cache import Cache
 from app.config import settings
 from app.exceptions import register_exception_handlers
 from app.logging_config import configure_logging
@@ -15,24 +16,16 @@ from app.routes.projects import router as projects_router
 from app.routes.tasks import router as tasks_router
 from app.routes.users import router as users_router
 
+cache = Cache(redis_url=settings.redis_url, default_ttl=settings.cache_ttl_seconds)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging(settings.log_level, settings.env)
     logger.info("startup: initializing app")
-
-    # Ping Redis (warn on failure — don't crash)
-    try:
-        import redis.asyncio as aioredis
-        r = aioredis.from_url(settings.redis_url, socket_connect_timeout=2)
-        await r.ping()
-        await r.aclose()
-        logger.info("startup: Redis OK")
-    except Exception as exc:
-        logger.warning(f"startup: Redis unavailable ({exc}) — caching disabled")
-
+    await cache.connect()
     yield
-
+    await cache.close()
     logger.info("shutdown: app stopping")
 
 

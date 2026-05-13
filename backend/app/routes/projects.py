@@ -24,7 +24,8 @@ async def create_project(
 ):
     project = await project_service.create_project(db, data, current_user)
     await db.commit()
-    return project
+    await project_service.invalidate_after_create()
+    return ProjectResponse.model_validate(project)
 
 
 @router.get(
@@ -38,13 +39,8 @@ async def list_projects(
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    projects, total = await project_service.list_projects(db, skip=skip, limit=limit)
-    return {
-        "items": [ProjectResponse.model_validate(p) for p in projects],
-        "total": total,
-        "skip": skip,
-        "limit": limit,
-    }
+    items, total = await project_service.list_projects(db, skip=skip, limit=limit)
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.get(
@@ -58,7 +54,7 @@ async def get_project(
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await project_service.get_project_or_404(db, project_id)
+    return await project_service.get_project_response(db, project_id)
 
 
 @router.put(
@@ -76,7 +72,8 @@ async def update_project(
     project = await project_service.get_project_or_404(db, project_id)
     updated = await project_service.update_project(db, project, data, current_user)
     await db.commit()
-    return updated
+    await project_service.invalidate_after_update(project_id)
+    return ProjectResponse.model_validate(updated)
 
 
 @router.delete(
@@ -93,3 +90,4 @@ async def delete_project(
     project = await project_service.get_project_or_404(db, project_id)
     await project_service.delete_project(db, project)
     await db.commit()
+    await project_service.invalidate_after_delete(project_id)
