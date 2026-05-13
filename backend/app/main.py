@@ -7,8 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
 from app.config import settings
+from app.exceptions import register_exception_handlers
 from app.logging_config import configure_logging
+from app.routes.auth import router as auth_router
 from app.routes.health import router as health_router
+from app.routes.users import router as users_router
 
 
 @asynccontextmanager
@@ -84,4 +87,8 @@ async def log_requests(request: Request, call_next):
         return response
 
 
+register_exception_handlers(app)
+
 app.include_router(health_router)
+app.include_router(auth_router)
+app.include_router(users_router)
