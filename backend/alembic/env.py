@@ -9,6 +9,7 @@ from alembic import context
 
 from app.config import settings
 from app.models.base import Base
+import app.models  # noqa: F401 — ensure all models registered for autogenerate
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
