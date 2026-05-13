@@ -15,5 +15,5 @@ class Task(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), nullable=False, index=True)
     assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
-    project: Mapped["Project"] = relationship("Project", back_populates="tasks")  # noqa: F821
-    assignee: Mapped["User | None"] = relationship("User", back_populates="assigned_tasks", foreign_keys=[assignee_id])  # noqa: F821
+    project: Mapped["Project"] = relationship("Project", back_populates="tasks", lazy="selectin")  # noqa: F821
+    assignee: Mapped["User | None"] = relationship("User", back_populates="assigned_tasks", foreign_keys=[assignee_id], lazy="selectin")  # noqa: F821
