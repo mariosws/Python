@@ -130,7 +130,6 @@ async def create_student(db: AsyncSession, payload: StudentCreate, actor: User) 
     student = Student(**payload.model_dump())
     db.add(student)
     await db.flush()
-    await db.refresh(student, ["user"])
 
     await audit_service.record(
         db, actor=actor, entity_type="student", entity_id=student.id,
@@ -138,7 +137,7 @@ async def create_student(db: AsyncSession, payload: StudentCreate, actor: User) 
         changes={k: {"old": None, "new": v} for k, v in payload.model_dump().items() if v is not None},
     )
     await db.commit()
-    await db.refresh(student, ["user"])
+    await db.refresh(student)
 
     sc, _ = _get_metrics()
     sc.inc()
@@ -176,7 +175,7 @@ async def _apply_update(db: AsyncSession, student: Student, updates: dict, actor
         su.inc()
 
     await db.commit()
-    await db.refresh(student, ["user"])
+    await db.refresh(student)
     logger.info("student.updated", student_id=student.id)
     await _get_cache().delete(f"student:{student.id}")
     await _get_cache().delete_pattern("students:list:*")
@@ -184,7 +183,7 @@ async def _apply_update(db: AsyncSession, student: Student, updates: dict, actor
 
 
 async def delete_student(db: AsyncSession, student: Student, actor: User) -> None:
-    snapshot = {c.name: getattr(student, c.name) for c in student.__table__.columns}
+    snapshot = {c.name: str(getattr(student, c.name)) if hasattr(getattr(student, c.name), 'isoformat') else getattr(student, c.name) for c in student.__table__.columns}
     student_id = student.id
     await audit_service.record(
         db, actor=actor, entity_type="student", entity_id=student_id,

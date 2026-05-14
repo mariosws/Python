@@ -42,6 +42,8 @@ class StudentUpdate(BaseModel):
 
 class StudentSelfUpdate(BaseModel):
     """Students may only update phone and address on their own profile."""
+    model_config = ConfigDict(extra="forbid")
+
     phone: str | None = Field(None, max_length=30, examples=["+1-555-0101"])
     address: str | None = Field(None, examples=["456 New St, Alexandria"])
 

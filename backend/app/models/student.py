@@ -24,7 +24,7 @@ class Student(Base):
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    user: Mapped["User | None"] = relationship("User", back_populates="student")  # noqa: F821
+    user: Mapped["User | None"] = relationship("User", back_populates="student", lazy="selectin")  # noqa: F821
 
     __table_args__ = (
         Index("ix_students_dept_year", "department", "year_of_study"),

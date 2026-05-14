@@ -1,5 +1,5 @@
 """
-Benchmark: GET /tasks?limit=100 — cold vs warm cache.
+Benchmark: GET /students?limit=100 — cold vs warm cache.
 Usage: python scripts/cache_benchmark.py [base_url] [token]
 Requires the server running and Redis available.
 """
@@ -12,7 +12,7 @@ import httpx
 BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
 TOKEN = sys.argv[2] if len(sys.argv) > 2 else ""
 ROUNDS = 50
-URL = f"{BASE_URL}/tasks?limit=100"
+URL = f"{BASE_URL}/students?limit=100"
 HEADERS = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
 
 

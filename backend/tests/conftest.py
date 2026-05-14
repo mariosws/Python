@@ -38,11 +38,10 @@ async def client():
     await engine.dispose()
 
 
-async def _register(client, username, password="pass1234", role="employee", headers=None):
+async def _register(client, username, password="pass1234"):
     return await client.post(
         "/auth/register",
-        json={"username": username, "email": f"{username}@test.com", "password": password, "role": role},
-        headers=headers or {},
+        json={"username": username, "email": f"{username}@test.com", "password": password},
     )
 
 
@@ -58,17 +57,30 @@ def auth(token: str) -> dict:
 
 @pytest.fixture
 async def admin_token(client) -> str:
-    await _register(client, "admin", role="admin")
-    return await _login(client, "admin")
+    await _register(client, "adminuser")
+    return await _login(client, "adminuser")
 
 
 @pytest.fixture
-async def manager_token(client, admin_token) -> str:
-    await _register(client, "manager", role="manager", headers=auth(admin_token))
-    return await _login(client, "manager")
+async def student_token(client, admin_token) -> str:
+    await _register(client, "studentuser")
+    return await _login(client, "studentuser")
 
 
 @pytest.fixture
-async def employee_token(client, admin_token) -> str:
-    await _register(client, "employee", role="employee", headers=auth(admin_token))
-    return await _login(client, "employee")
+async def linked_student(client, admin_token, student_token):
+    """Admin creates a Student row, links it to the student user."""
+    me_r = await client.get("/auth/me", headers=auth(student_token))
+    student_user_id = me_r.json()["id"]
+    payload = {
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "student_number": "ST2026001",
+        "department": "computer_science",
+        "year_of_study": "2",
+        "gpa": 3.5,
+        "user_id": student_user_id,
+    }
+    r = await client.post("/students", json=payload, headers=auth(admin_token))
+    assert r.status_code == 201, r.text
+    return r.json()
