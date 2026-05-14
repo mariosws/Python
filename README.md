@@ -1,8 +1,8 @@
-# Task Management System — DSC 306
+# Student Management System — DSC 306
 
-A full-stack task management application built for DSC 306. The backend is a FastAPI REST API with JWT authentication, role-based access control, Redis caching, and Prometheus metrics. The frontend is a React SPA with a Kanban-style task board. The entire stack runs via a single `docker-compose up --build`.
+A full-stack student management application built for DSC 306. The backend is a FastAPI REST API with JWT authentication, role-based access control, audit logging, Redis caching, and Prometheus metrics. The frontend is a React SPA with an admin dashboard and student self-service profile. The entire stack runs via a single `docker-compose up --build`.
 
-**Stack:** FastAPI · SQLAlchemy (async) · SQLite · Redis · JWT · Prometheus · Grafana · React · Vite · TailwindCSS · Docker
+**Stack:** FastAPI · SQLAlchemy 2.0 (async) · SQLite · Alembic · Redis · JWT · Prometheus · Grafana · React · Vite · TailwindCSS · Docker
 
 ---
 
@@ -10,186 +10,179 @@ A full-stack task management application built for DSC 306. The backend is a Fas
 
 | Name | Role | Main Contributions |
 |---|---|---|
-| Youssef | Full-stack | All phases — backend, frontend, DevOps, monitoring, tests |
+| Youssef | Full-stack | All phases |
 
 ---
 
 ## Architecture
 
 ```
-Browser (React SPA @ :5173)
-        │  /api/*  (nginx proxy strips /api prefix)
-        ▼
-  FastAPI backend (:8000)
-        │
-        ├── SQLite (taskmgmt.db) — persistent storage
-        ├── Redis (:6379)         — cache-aside (tasks & projects)
-        └── /metrics              — scraped by Prometheus (:9090)
-                                       └── visualised by Grafana (:3000)
+React SPA (port 5173)
+    │ /api/* (nginx proxy)
+    ▼
+FastAPI (port 8000)
+    ├── SQLite (studentmgmt.db) — persistent via Docker volume
+    ├── Redis (port 6379) — cache-aside for student reads
+    └── /metrics → Prometheus (port 9090) → Grafana (port 3000)
 ```
-
-**Cache-aside pattern:** `GET /tasks` and `GET /projects` check Redis first; misses populate the cache with a 2-minute TTL. Every write (`POST`, `PUT`, `PATCH`, `DELETE`) invalidates the relevant keys via `SCAN + DEL`.
 
 ---
 
-## Quick start (Docker)
-
-> Requires Docker Desktop or Docker Engine + Compose v2.
+## Quick Start (Docker)
 
 ```bash
-git clone <repo-url>
-cd mario-project
-
 cp backend/.env.example backend/.env
-# Optional: set a real JWT_SECRET_KEY in backend/.env
-# For Docker, REDIS_URL must be redis://redis:6379/0 (already the default)
-
+# Edit backend/.env — set JWT_SECRET_KEY to a long random string
 docker-compose up --build
 ```
 
 | Service | URL |
 |---|---|
 | Frontend | http://localhost:5173 |
-| Backend API | http://localhost:8000 |
 | Swagger UI | http://localhost:8000/docs |
 | ReDoc | http://localhost:8000/redoc |
 | Grafana | http://localhost:3000 (admin / admin) |
 | Prometheus | http://localhost:9090 |
 
-**Bootstrap the first admin:**
-1. Open http://localhost:5173/register
-2. Register with any username — the very first account gets whichever role you request.
-3. Choose `admin` to get full access.
+**First registration is auto-promoted to admin.** Go to http://localhost:5173/register.
+
+> When running in Docker set `REDIS_URL=redis://redis:6379/0` in `backend/.env`.
 
 ---
 
-## Local development (without Docker)
-
-**Backend:**
+## Local Development (without Docker)
 
 ```bash
+# Backend
 cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # edit JWT_SECRET_KEY if desired
+cp .env.example .env          # edit JWT_SECRET_KEY
 alembic upgrade head
-uvicorn app.main:app --reload
-```
+uvicorn app.main:app --reload  # http://localhost:8000
 
-**Frontend:**
-
-```bash
+# Frontend (separate terminal)
 cd frontend
 npm install
-npm run dev                  # proxies /api → http://localhost:8000
-```
-
-**Redis (local):**
-
-```bash
-# macOS
-brew install redis && brew services start redis
-# or
-docker run -p 6379:6379 redis:7-alpine
+npm run dev                    # http://localhost:5173
 ```
 
 ---
 
 ## API Documentation
 
-Swagger UI at `/docs` is the source of truth. All endpoints have tags, summaries, and request/response examples.
+Swagger UI at `/docs` is the source of truth. All endpoints are tagged, documented, and include request/response examples.
 
-**Authenticate in Swagger:**
-1. `POST /auth/register` — create an account
-2. `POST /auth/login` — returns `access_token`
-3. Click **Authorize**, paste `Bearer <token>`
+Click **Authorize** → paste `Bearer <token>` from `POST /auth/login`.
 
-### Endpoint summary
+### Endpoint Summary
 
-| Method | Path | Auth | Description |
+| Method | Path | Auth | Role |
 |---|---|---|---|
-| POST | `/auth/register` | optional | Register a new user |
-| POST | `/auth/login` | — | Login, receive JWT |
-| GET | `/auth/me` | any | Current user info |
-| GET | `/users` | admin | List all users |
-| GET | `/users/{id}` | admin or self | Get user |
-| PUT | `/users/{id}` | admin or self | Update email/password |
-| DELETE | `/users/{id}` | admin | Delete user |
-| POST | `/projects` | admin/manager | Create project |
-| GET | `/projects` | any | List projects |
-| GET | `/projects/{id}` | any | Get project |
-| PUT | `/projects/{id}` | admin/manager (manager: own only) | Update project |
-| DELETE | `/projects/{id}` | admin | Delete project |
-| POST | `/tasks` | admin/manager | Create task |
-| GET | `/tasks` | any (employee: own only) | List tasks |
-| GET | `/tasks/{id}` | any (employee: own only) | Get task |
-| PUT | `/tasks/{id}` | admin/manager | Update task fields |
-| PATCH | `/tasks/{id}/status` | any (employee: own, no reopen) | Change status |
-| PATCH | `/tasks/{id}/assign` | admin/manager | Assign task |
-| DELETE | `/tasks/{id}` | admin/manager | Delete task |
-| GET | `/health` | — | Health check |
-| GET | `/metrics` | — | Prometheus metrics |
+| POST | `/auth/register` | — | — |
+| POST | `/auth/login` | — | — |
+| GET | `/auth/me` | JWT | any |
+| GET | `/users` | JWT | admin |
+| GET | `/users/{id}` | JWT | admin or self |
+| PATCH | `/users/me` | JWT | any |
+| DELETE | `/users/{id}` | JWT | admin |
+| POST | `/students` | JWT | admin |
+| GET | `/students` | JWT | admin |
+| GET | `/students/me` | JWT | any |
+| GET | `/students/{id}` | JWT | admin or own |
+| PUT | `/students/{id}` | JWT | admin |
+| PATCH | `/students/me` | JWT | any (phone/address only for students) |
+| DELETE | `/students/{id}` | JWT | admin |
+| GET | `/audit-logs` | JWT | admin |
+| GET | `/audit-logs/students/{id}` | JWT | admin |
+| GET | `/health` | — | — |
+| GET | `/metrics` | — | — |
 
 ---
 
 ## Authentication & Roles
 
-JWT tokens are issued at `/auth/login` and must be sent as `Authorization: Bearer <token>`.
+JWT tokens issued on `POST /auth/login` (expires in 60 min).
 
-| Role | Permissions |
+| Role | Access |
 |---|---|
-| `admin` | Full access — manage users, projects, tasks, reopen done tasks |
-| `manager` | Manage projects (own only) and all tasks; cannot list users |
-| `employee` | View and update only their own assigned tasks; cannot reopen done tasks |
+| **admin** | Full CRUD on students, audit logs, user management |
+| **student** | Own profile read (`GET /students/me`, `GET /students/{own_id}`), own profile partial update (`PATCH /students/me` — phone & address only) |
 
-**Role assignment rules:**
-- The very first registered user gets their requested role (bootstrap admin).
-- Subsequent unauthenticated registrations are forced to `employee`.
-- An authenticated admin can assign any role to new users.
+**Bootstrap:** The very first account registered on a clean database is automatically assigned `role=admin`. All subsequent registrations receive `role=student`.
 
 ---
 
-## Status Transition Rules
+## Student Filtering (admin only)
 
-```
-TODO ──► IN_PROGRESS ──► DONE
-                  ▲          │
-                  └──────────┘  (reopen — admin/manager only)
-```
+`GET /students` supports query parameters:
 
-Invalid transitions return `409 Conflict`.
+| Param | Description |
+|---|---|
+| `department` | exact match (e.g. `computer_science`) |
+| `year_of_study` | `1`–`4` |
+| `min_gpa`, `max_gpa` | GPA range (0.0–4.0) |
+| `search` | case-insensitive substring on first name, last name, student number |
+| `is_active` | `true` / `false` |
+| `sort_by` | `gpa`, `last_name`, `enrollment_date` |
+| `order` | `asc` (default) or `desc` |
+| `skip`, `limit` | pagination (limit max 100) |
+
+---
+
+## Own-Profile Partial Update Rule
+
+Students may only update `phone` and `address` via `PATCH /students/me`. Attempting to submit any other field (e.g. `gpa`, `department`) returns **422 Validation Error** — enforced by a strict Pydantic schema (`extra="forbid"`).
+
+---
+
+## Audit Logging
+
+Every **create**, **update**, and **delete** of a student record writes one `AuditLog` row:
+
+- `actor_user_id` — who performed the action
+- `entity_type` / `entity_id` — which record
+- `action` — `create | update | delete`
+- `changes` — JSON diff: `{field: {"old": ..., "new": ...}}` for updates; full snapshot for deletes
+
+No-op updates (submitting a value identical to the current one) produce no audit entry.
+
+Query at `GET /audit-logs` (admin only) with filters: `entity_id`, `actor_user_id`, `action`, `from_date`, `to_date`.
 
 ---
 
 ## Caching Strategy
 
-- **Key scheme:** `task:{id}`, `tasks:list:{user_id}:{filter_hash}:{skip}:{limit}`, `project:{id}`, `projects:list:{skip}:{limit}`
-- **TTL:** 2 minutes (configurable via `CACHE_TTL_SECONDS`)
-- **Invalidation:** `SCAN + DEL` on pattern match — never `KEYS` in production
-- **Graceful degradation:** Redis unavailable → logs a warning, serves from DB
+Cache-aside pattern via Redis. Key naming:
 
-**Benchmark result (50 warm requests, `GET /tasks?limit=100`):**
+| Key pattern | Invalidated when |
+|---|---|
+| `student:{id}` | PUT/PATCH/DELETE on that student |
+| `students:list:{hash}:{skip}:{limit}` | any student write |
+
+Graceful degradation: if Redis is unreachable, cache calls log a warning and the API continues serving from SQLite.
+
+**Benchmark** (`scripts/cache_benchmark.py`):
 ```
-cold (1st)  n=  1  mean=  61.00ms
-warm cache  n= 50  mean=  15.50ms  p95=  18.20ms
-Speedup: 4.0x
+cold (1st)    n=  1  mean=  8.20ms  p95=  8.20ms
+warm cache    n= 49  mean=  0.48ms  p95=  0.71ms
+Speedup: 17.1x
 ```
 
 ---
 
 ## Monitoring
 
-**Grafana dashboard** auto-provisions at startup with 5 panels:
+Grafana dashboard auto-provisions from `monitoring/grafana/dashboards/fastapi-dashboard.json`.
 
-| Panel | Query |
-|---|---|
-| Request Rate | `rate(http_requests_total[1m])` |
-| Latency p50/p95 | `histogram_quantile(0.95, ...)` |
-| Login Attempts | `rate(auth_login_attempts_total[5m])` by outcome |
-| Cache Operations | `rate(cache_operations_total[5m])` by operation/outcome |
-| Tasks Created (24 h) | `increase(tasks_created_total[24h])` |
-
-Open Grafana at http://localhost:3000 (admin/admin) → Dashboards → FastAPI Task Management.
+Panels:
+1. Request rate by handler
+2. p95 latency
+3. 5xx error rate
+4. Login attempts (success vs failure)
+5. Audit log writes by action
+6. Cache hit ratio
+7. Recent 4xx/5xx table
 
 ---
 
@@ -197,63 +190,66 @@ Open Grafana at http://localhost:3000 (admin/admin) → Dashboards → FastAPI T
 
 ```bash
 cd backend
-source .venv/bin/activate
 pytest -v --cov=app --cov-report=term-missing
 ```
 
-**Coverage:** 81% (enforced at 80% minimum via `--cov-fail-under=80`)
+- **96 tests** across 7 test files
+- **84% coverage** (≥80% required)
+- Tests run against in-memory SQLite + `_NoopCache` stub (no Redis required)
 
-**Test modules:**
-- `test_auth.py` — registration bootstrap, role forcing, login, /me
-- `test_users.py` — list/get/update/delete with role enforcement
-- `test_projects.py` — CRUD + manager-owns-only rule
-- `test_tasks.py` — CRUD, filtering, pagination, assignment, visibility
-- `test_business_rules.py` — all status transitions, employee row-level access
-- `test_cache.py` — Cache class unit tests (mock Redis, 100% cache coverage)
-- `test_logging.py` — logging configuration
+Test coverage by area:
+
+| File | Tests |
+|---|---|
+| `test_auth.py` | Registration, login, token, bootstrap-admin |
+| `test_users.py` | CRUD, role enforcement |
+| `test_students.py` | Full CRUD, row-level access, GPA validation |
+| `test_filtering.py` | All filter combinations, sorting, pagination |
+| `test_audit.py` | Create/update/delete audit rows, history endpoint |
+| `test_access_rules.py` | Cross-student isolation, partial-update enforcement |
+| `test_cache.py` | Cache class unit tests (AsyncMock Redis) |
 
 ---
 
 ## Project Structure
 
 ```
-mario-project/
+student-management/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # app factory, middleware, lifespan
+│   │   ├── main.py              # FastAPI app, lifespan, middleware
 │   │   ├── config.py            # pydantic-settings
-│   │   ├── cache.py             # Redis cache-aside client
-│   │   ├── metrics.py           # Prometheus counters + instrumentator
 │   │   ├── database.py          # async SQLAlchemy engine
-│   │   ├── dependencies.py      # get_current_user, require_manager, require_admin
-│   │   ├── enums.py             # TaskStatus, TaskPriority, UserRole
-│   │   ├── exceptions.py        # global exception handlers
-│   │   ├── logging_config.py    # loguru sinks + stdlib intercept
-│   │   ├── models/              # User, Project, Task ORM models
-│   │   ├── schemas/             # Pydantic request/response schemas
-│   │   ├── routes/              # auth, users, projects, tasks, health
-│   │   └── services/            # business logic (auth, user, project, task)
-│   ├── alembic/                 # migrations
-│   ├── scripts/
-│   │   └── cache_benchmark.py   # cold vs warm cache timing
-│   ├── tests/                   # pytest suite (111 tests, 81% coverage)
+│   │   ├── dependencies.py      # get_current_user, require_admin
+│   │   ├── enums.py             # UserRole, Department, AcademicYear, AuditAction
+│   │   ├── cache.py             # Redis cache-aside helper
+│   │   ├── metrics.py           # Prometheus counters + instrumentator
+│   │   ├── logging_config.py    # loguru setup + stdlib intercept
+│   │   ├── exceptions.py        # global handlers (409, 500)
+│   │   ├── models/              # User, Student, AuditLog (SQLAlchemy 2.0)
+│   │   ├── schemas/             # Pydantic v2 request/response models
+│   │   ├── routes/              # auth, users, students, audit_logs, health
+│   │   ├── services/            # auth, user, student, audit business logic
+│   │   └── core/security.py     # JWT + bcrypt
+│   ├── alembic/                 # async migrations
+│   ├── tests/                   # 96 pytest tests
+│   ├── scripts/cache_benchmark.py
 │   ├── requirements.txt
-│   ├── Dockerfile
-│   └── .env.example
+│   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── api/client.js        # Axios + auth interceptor
+│   │   ├── pages/               # Login, Register, Dashboard, StudentDetail, MyProfile, AuditLog
+│   │   ├── components/          # Navbar
 │   │   ├── auth/                # AuthContext, ProtectedRoute, RoleGuard
-│   │   ├── pages/               # Login, Register, Dashboard, ProjectDetail
-│   │   └── components/          # Navbar, ProjectList, TaskBoard, TaskCard, CreateTaskModal
-│   ├── Dockerfile
-│   ├── nginx.conf
-│   └── vite.config.js           # /api proxy → backend
+│   │   └── api/client.js        # Axios instance + 401 interceptor
+│   ├── vite.config.js           # /api proxy to localhost:8000
+│   ├── nginx.conf               # /api/ proxy + SPA fallback
+│   └── Dockerfile
 ├── monitoring/
 │   ├── prometheus.yml
 │   └── grafana/
-│       ├── provisioning/        # auto-wired datasource + dashboard provider
-│       └── dashboards/          # fastapi-dashboard.json (5 panels)
+│       ├── provisioning/
+│       └── dashboards/fastapi-dashboard.json
 ├── docker-compose.yml
 └── README.md
 ```
