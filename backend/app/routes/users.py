@@ -43,22 +43,18 @@ async def get_user(
     return await user_service.get_user_or_404(db, user_id)
 
 
-@router.put(
-    "/{user_id}",
+@router.patch(
+    "/me",
     response_model=UserResponse,
-    summary="Update a user (admin or self; self cannot change role)",
-    responses={403: {"description": "Forbidden"}, 404: {"description": "Not found"}},
+    summary="Update own email or password",
+    responses={401: {"description": "Not authenticated"}},
 )
-async def update_user(
-    user_id: int,
+async def update_me(
     data: UserUpdate,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if current_user.role != UserRole.ADMIN and current_user.id != user_id:
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
-    user = await user_service.get_user_or_404(db, user_id)
-    updated = await user_service.update_user(db, user, data, current_user)
+    updated = await user_service.update_user(db, current_user, data, current_user)
     await db.commit()
     return updated
 

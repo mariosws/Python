@@ -11,7 +11,6 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(String(20), nullable=False, default=UserRole.EMPLOYEE)
+    role: Mapped[UserRole] = mapped_column(String(20), nullable=False, default=UserRole.STUDENT)
 
-    projects: Mapped[list["Project"]] = relationship("Project", back_populates="owner", foreign_keys="Project.owner_id")  # noqa: F821
-    assigned_tasks: Mapped[list["Task"]] = relationship("Task", back_populates="assignee", foreign_keys="Task.assignee_id")  # noqa: F821
+    student: Mapped["Student | None"] = relationship("Student", back_populates="user", uselist=False)  # noqa: F821

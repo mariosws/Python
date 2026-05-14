@@ -13,8 +13,8 @@ from app.logging_config import configure_logging
 from app.metrics import instrumentator
 from app.routes.auth import router as auth_router
 from app.routes.health import router as health_router
-from app.routes.projects import router as projects_router
-from app.routes.tasks import router as tasks_router
+from app.routes.students import router as students_router
+from app.routes.audit_logs import router as audit_router
 from app.routes.users import router as users_router
 
 cache = Cache(redis_url=settings.redis_url, default_ttl=settings.cache_ttl_seconds)
@@ -31,27 +31,30 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Task Management System API",
+    title="Student Management System API",
     description="""
-DSC 306 — Backend project. Manage projects and tasks with JWT auth and role-based access.
+DSC 306 — Backend project. Manage university students with secure access control,
+advanced filtering, pagination, and audit logging.
 
 ### Authentication
-1. POST `/auth/register` to create an account
+1. POST `/auth/register` to create an account (defaults to `student` role)
 2. POST `/auth/login` to receive a JWT
 3. Click **Authorize** in Swagger and paste `Bearer <token>`
 
 ### Roles
-- **admin** — full access
-- **manager** — manage projects/tasks
-- **employee** — update only their own assigned tasks
+- **admin** — full CRUD on students, view audit logs, manage users
+- **student** — view and partially update (`phone`, `address`) own profile only
+
+### Bootstrapping
+The very first registration is auto-promoted to admin (only when no users exist).
 """,
     version="1.0.0",
     contact={"name": "DSC 306 Team"},
     openapi_tags=[
         {"name": "auth", "description": "Registration, login, token issuance"},
-        {"name": "users", "description": "User profiles and admin user management"},
-        {"name": "projects", "description": "Project CRUD"},
-        {"name": "tasks", "description": "Task CRUD, assignment, and status transitions"},
+        {"name": "users", "description": "User account management (admin) and self-service"},
+        {"name": "students", "description": "Student records: CRUD, filtering, pagination"},
+        {"name": "audit", "description": "Audit log inspection (admin only)"},
         {"name": "health", "description": "Service health and readiness"},
     ],
     lifespan=lifespan,
@@ -89,5 +92,5 @@ instrumentator.instrument(app).expose(app, include_in_schema=False, tags=["healt
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(users_router)
-app.include_router(projects_router)
-app.include_router(tasks_router)
+app.include_router(students_router)
+app.include_router(audit_router)

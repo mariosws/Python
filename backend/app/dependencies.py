@@ -40,4 +40,3 @@ def require_roles(*allowed: UserRole):
 
 
 require_admin = require_roles(UserRole.ADMIN)
-require_manager = require_roles(UserRole.ADMIN, UserRole.MANAGER)

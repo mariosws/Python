@@ -10,22 +10,14 @@ from app.schemas.auth import RegisterRequest
 async def register_user(
     db: AsyncSession,
     data: RegisterRequest,
-    requesting_user: User | None,
     is_first_user: bool = False,
 ) -> User:
-    # First user ever: allow any requested role (bootstrap admin)
-    # Subsequent unauthenticated: force employee
-    # Authenticated non-admin: force employee
-    # Authenticated admin: allow any role
-    if not is_first_user:
-        if requesting_user is None or requesting_user.role != UserRole.ADMIN:
-            data = data.model_copy(update={"role": UserRole.EMPLOYEE})
-
+    role = UserRole.ADMIN if is_first_user else UserRole.STUDENT
     user = User(
         username=data.username,
         email=data.email,
         hashed_password=hash_password(data.password),
-        role=data.role,
+        role=role,
     )
     db.add(user)
     await db.flush()

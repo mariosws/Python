@@ -3,17 +3,26 @@ from enum import StrEnum
 
 class UserRole(StrEnum):
     ADMIN = "admin"
-    MANAGER = "manager"
-    EMPLOYEE = "employee"
+    STUDENT = "student"
 
 
-class TaskStatus(StrEnum):
-    TODO = "todo"
-    IN_PROGRESS = "in_progress"
-    DONE = "done"
+class Department(StrEnum):
+    COMPUTER_SCIENCE = "computer_science"
+    DATA_SCIENCE = "data_science"
+    MATHEMATICS = "mathematics"
+    PHYSICS = "physics"
+    ENGINEERING = "engineering"
+    BUSINESS = "business"
 
 
-class TaskPriority(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
+class AcademicYear(StrEnum):
+    YEAR_1 = "1"
+    YEAR_2 = "2"
+    YEAR_3 = "3"
+    YEAR_4 = "4"
+
+
+class AuditAction(StrEnum):
+    CREATE = "create"
+    UPDATE = "update"
+    DELETE = "delete"

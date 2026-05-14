@@ -7,9 +7,20 @@ auth_login_attempts = Counter(
     ["outcome"],  # labels: success | failure
 )
 
-tasks_created = Counter(
-    "tasks_created_total",
-    "Total tasks created",
+students_created = Counter(
+    "students_created_total",
+    "Total student records created",
+)
+
+students_updated = Counter(
+    "students_updated_total",
+    "Total student record updates",
+)
+
+audit_logs_written = Counter(
+    "audit_logs_written_total",
+    "Audit log entries written",
+    ["action"],  # labels: create | update | delete
 )
 
 cache_operations = Counter(
