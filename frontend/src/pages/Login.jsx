@@ -22,7 +22,7 @@ export default function Login() {
         headers: { Authorization: `Bearer ${data.access_token}` },
       });
       login(data.access_token, me);
-      nav('/dashboard');
+      nav(me.role === 'admin' ? '/dashboard' : '/me');
     } catch {
       setError('Invalid username or password.');
     } finally {
@@ -33,7 +33,8 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100">
       <div className="bg-white rounded-xl shadow p-8 w-full max-w-sm">
-        <h1 className="text-2xl font-bold text-center mb-6">Sign In</h1>
+        <h1 className="text-2xl font-bold text-center mb-2">Student Management</h1>
+        <p className="text-center text-gray-500 text-sm mb-6">Sign in to your account</p>
         {error && <p className="text-red-500 text-sm mb-4 text-center">{error}</p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <input
